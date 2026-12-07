@@ -1,0 +1,133 @@
+---
+dependency:
+  name: galaxy
+driver:
+  name: docker
+platforms:
+  # Platform names encode the PostgreSQL major version (pg<NN>-<distro>);
+  # converge.yml derives postgresql_version from inventory_hostname.
+  # geerlingguy images are multi-arch (amd64+arm64) and boot systemd.
+  #
+  # All containers share one network. Its MTU defaults to 1400 because
+  # Docker Desktop on macOS (especially behind a VPN) stalls on large
+  # HTTP transfers with the default 1500; override with the
+  # MOLECULE_DOCKER_MTU environment variable when the local network
+  # handles full-size frames fine.
+  #
+  # Debian 11 (bullseye) is intentionally absent from the platform list:
+  # PGDG no longer publishes a bullseye-pgdg suite, so the native app
+  # method cannot install there (documented in README).
+  - name: pg16-debian12
+    image: geerlingguy/docker-debian12-ansible
+    pre_build_image: &pre_build true
+    override_command: &override false
+    cgroupns_mode: &cgroupns host
+    volumes: &volumes
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    capabilities: &capabilities
+      - SYS_ADMIN
+    tmpfs: &tmpfs
+      - /run
+      - /tmp
+    docker_networks:
+      - name: pg-wrapper-app-net
+        driver_options:
+          com.docker.network.driver.mtu: ${MOLECULE_DOCKER_MTU:-1400}
+    networks: &networks
+      - name: pg-wrapper-app-net
+  - name: pg19-debian12
+    image: geerlingguy/docker-debian12-ansible
+    pre_build_image: *pre_build
+    override_command: *override
+    cgroupns_mode: *cgroupns
+    volumes: *volumes
+    capabilities: *capabilities
+    tmpfs: *tmpfs
+    networks: *networks
+  - name: pg16-debian13
+    image: geerlingguy/docker-debian13-ansible
+    pre_build_image: *pre_build
+    override_command: *override
+    cgroupns_mode: *cgroupns
+    volumes: *volumes
+    capabilities: *capabilities
+    tmpfs: *tmpfs
+    networks: *networks
+  - name: pg19-debian13
+    image: geerlingguy/docker-debian13-ansible
+    pre_build_image: *pre_build
+    override_command: *override
+    cgroupns_mode: *cgroupns
+    volumes: *volumes
+    capabilities: *capabilities
+    tmpfs: *tmpfs
+    networks: *networks
+  - name: pg16-ubuntu2204
+    image: geerlingguy/docker-ubuntu2204-ansible
+    pre_build_image: *pre_build
+    override_command: *override
+    cgroupns_mode: *cgroupns
+    volumes: *volumes
+    capabilities: *capabilities
+    tmpfs: *tmpfs
+    networks: *networks
+  - name: pg19-ubuntu2204
+    image: geerlingguy/docker-ubuntu2204-ansible
+    pre_build_image: *pre_build
+    override_command: *override
+    cgroupns_mode: *cgroupns
+    volumes: *volumes
+    capabilities: *capabilities
+    tmpfs: *tmpfs
+    networks: *networks
+  - name: pg16-ubuntu2404
+    image: geerlingguy/docker-ubuntu2404-ansible
+    pre_build_image: *pre_build
+    override_command: *override
+    cgroupns_mode: *cgroupns
+    volumes: *volumes
+    capabilities: *capabilities
+    tmpfs: *tmpfs
+    networks: *networks
+  - name: pg19-ubuntu2404
+    image: geerlingguy/docker-ubuntu2404-ansible
+    pre_build_image: *pre_build
+    override_command: *override
+    cgroupns_mode: *cgroupns
+    volumes: *volumes
+    capabilities: *capabilities
+    tmpfs: *tmpfs
+    networks: *networks
+  - name: pg16-ubuntu2604
+    image: geerlingguy/docker-ubuntu2604-ansible
+    pre_build_image: *pre_build
+    override_command: *override
+    cgroupns_mode: *cgroupns
+    volumes: *volumes
+    capabilities: *capabilities
+    tmpfs: *tmpfs
+    networks: *networks
+  - name: pg19-ubuntu2604
+    image: geerlingguy/docker-ubuntu2604-ansible
+    pre_build_image: *pre_build
+    override_command: *override
+    cgroupns_mode: *cgroupns
+    volumes: *volumes
+    capabilities: *capabilities
+    tmpfs: *tmpfs
+    networks: *networks
+provisioner:
+  name: ansible
+  # Serializing package downloads keeps the Docker Desktop NAT table from
+  # being exhausted by parallel apt connections on hosts with flaky
+  # container networking.
+  config_options:
+    defaults:
+      forks: 3
+  env:
+    # Make this role and its sibling child roles (checked out next to
+    # it) resolvable by name without copying anything. Molecule
+    # variables are interpolated with dollar-brace syntax.
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/..:${HOME}/.ansible/roles:/usr/share/ansible/roles:/etc/ansible/roles
+verifier:
+  name: ansible

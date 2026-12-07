@@ -1,0 +1,44 @@
+---
+# Debian-style clusters keep the data directory outside the
+# configuration directory, so a natively installed server needs
+# postgresql.conf to point at them explicitly. The app method role
+# asserts their presence; the wrapper injects them automatically for
+# the app method. User-supplied postgresql_config_parameters win over
+# these values.
+postgresql__app_cluster_settings:
+  data_directory: "/var/lib/postgresql/{{ postgresql_version }}/main"
+  hba_file: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"
+  ident_file: "/etc/postgresql/{{ postgresql_version }}/main/pg_ident.conf"
+
+# Effective postgresql.conf parameters handed to the config role: the
+# Debian cluster settings are added only for the app method (the
+# docker method mounts the configuration into the container instead).
+postgresql__config_parameters: >-
+  {{ postgresql__app_cluster_settings | combine(postgresql_config_parameters)
+     if postgresql_install_method == 'app'
+     else postgresql_config_parameters }}
+
+# Connection endpoint of the docker-method post-logic. Mirrors the
+# docker method role's published host port: the passthrough map wins,
+# a top-level variable (consumed directly by the child role) is honored
+# as well, otherwise the child role default applies.
+postgresql__docker_host_port: >-
+  {{ postgresql_docker_passthrough.postgresql_docker_host_port
+     | default(postgresql_docker_host_port | default(5432)) | int }}
+
+# The env file carries POSTGRES_PASSWORD into the container, so it is
+# mandatory for the docker method and optional otherwise.
+postgresql__env_file_enabled: >-
+  {{ postgresql_install_method == 'docker'
+     or postgresql_config_env_file_enabled }}
+
+# Values validated by the assertions in tasks/main.yml.
+postgresql__supported_install_methods:
+  - app
+  - docker
+
+postgresql__supported_versions:
+  - 16
+  - 17
+  - 18
+  - 19

@@ -1,0 +1,146 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  vars:
+    verify_config_dest: /opt/postgresql/config
+    verify_version: >-
+      {{ inventory_hostname | regex_replace('^pg(\d+)-.*$', '\1') | int }}
+    verify_cluster_conf_dir: "/etc/postgresql/{{ verify_version }}/main"
+  tasks:
+    # The systemd module cannot query a unit's state without enforcing
+    # it, so verification uses read-only systemctl queries.
+    - name: Check that the cluster service is active  # noqa: command-instead-of-module
+      ansible.builtin.command: >-
+        systemctl is-active
+        postgresql@{{ verify_version }}-main.service
+      register: verify_service_active
+      changed_when: false
+      failed_when: false
+
+    - name: Check that the postgresql service is enabled  # noqa: command-instead-of-module
+      ansible.builtin.command: systemctl is-enabled postgresql.service
+      register: verify_service_enabled
+      changed_when: false
+      failed_when: false
+
+    - name: Assert that the postgresql service is active and enabled
+      ansible.builtin.assert:
+        that:
+          - verify_service_active.stdout == 'active'
+          - verify_service_enabled.stdout == 'enabled'
+        fail_msg: >-
+          The postgresql service is not active and enabled
+          (active: '{{ verify_service_active.stdout }}',
+          enabled: '{{ verify_service_enabled.stdout }}').
+        quiet: true
+
+    - name: Check that the main cluster is online
+      ansible.builtin.command: pg_lsclusters --no-header
+      register: verify_clusters
+      changed_when: false
+
+    - name: Assert that the main cluster is online
+      ansible.builtin.assert:
+        that:
+          - >-
+            verify_clusters.stdout
+            is regex('(?m)^' ~ verify_version ~ '\s+main\s+\d+\s+online')
+        fail_msg: >-
+          Cluster {{ verify_version }}/main is not online:
+          {{ verify_clusters.stdout }}
+        quiet: true
+
+    - name: Query the PostgreSQL server version
+      community.postgresql.postgresql_query:
+        login_db: postgres
+        query: SELECT version()
+      register: verify_pg_version
+      become: true
+      become_user: postgres
+
+    - name: Assert that the server major version matches the requested one
+      ansible.builtin.assert:
+        that:
+          - >-
+            verify_pg_version.query_result[0].version
+            is regex('^PostgreSQL ' ~ verify_version ~ '([^0-9]|$)')
+        fail_msg: >-
+          Expected PostgreSQL {{ verify_version }}, got
+          '{{ verify_pg_version.query_result[0].version }}'.
+        quiet: true
+
+    - name: Check generated and deployed configuration file checksums
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        checksum_algorithm: sha256
+      register: verify_config_stats
+      loop:
+        - "{{ verify_config_dest }}/postgresql.conf"
+        - "{{ verify_config_dest }}/pg_hba.conf"
+        - "{{ verify_cluster_conf_dir }}/postgresql.conf"
+        - "{{ verify_cluster_conf_dir }}/pg_hba.conf"
+
+    - name: Assert that deployed configuration matches the generated files
+      ansible.builtin.assert:
+        that:
+          - verify_config_stats.results[0].stat.checksum
+            == verify_config_stats.results[2].stat.checksum
+          - verify_config_stats.results[1].stat.checksum
+            == verify_config_stats.results[3].stat.checksum
+        fail_msg: >-
+          Deployed configuration files in {{ verify_cluster_conf_dir }}
+          differ from the generated ones in {{ verify_config_dest }}.
+        quiet: true
+
+    - name: Assert that deployed configuration files have the right owner and mode
+      ansible.builtin.assert:
+        that:
+          - item.stat.pw_name == 'postgres'
+          - item.stat.gr_name == 'postgres'
+          - item.stat.mode == '0640'
+        fail_msg: >-
+          {{ item.item }} must be owned by postgres:postgres with mode 0640,
+          got {{ item.stat.pw_name }}:{{ item.stat.gr_name }}
+          {{ item.stat.mode }}.
+        quiet: true
+      loop: "{{ verify_config_stats.results[2:] }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: List databases
+      community.postgresql.postgresql_query:
+        login_db: postgres
+        query: SELECT datname FROM pg_database
+      register: verify_databases
+      become: true
+      become_user: postgres
+
+    - name: Assert that the test database exists
+      ansible.builtin.assert:
+        that:
+          - >-
+            'appdb' in
+            (verify_databases.query_result | map(attribute='datname') | list)
+        fail_msg: 'Database appdb does not exist.'
+        quiet: true
+
+    - name: Connect as the test user over TCP with password authentication
+      community.postgresql.postgresql_query:
+        login_db: appdb
+        login_host: localhost
+        login_user: app
+        login_password: fake-molecule-password-not-a-secret
+        query: SELECT current_user
+      register: verify_app_connection
+      become: true
+      become_user: postgres
+
+    - name: Assert that the test user connected as itself
+      ansible.builtin.assert:
+        that:
+          - verify_app_connection.query_result[0].current_user == 'app'
+        fail_msg: >-
+          Connecting as the test user failed:
+          {{ verify_app_connection.query_result }}
+        quiet: true

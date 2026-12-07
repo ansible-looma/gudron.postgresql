@@ -1,0 +1,25 @@
+---
+- name: Converge
+  hosts: all
+  become: true
+  vars:
+    postgresql_install_method: app
+    # The platform name encodes the PostgreSQL major version (pg<NN>-...).
+    postgresql_version: >-
+      {{ inventory_hostname | regex_replace('^pg(\d+)-.*$', '\1') | int }}
+    postgresql_config_parameters:
+      max_connections: 200
+      shared_buffers: 256MB
+    postgresql_databases:
+      - name: appdb
+        owner: app
+    postgresql_users:
+      - name: app
+        # Fake value used only for the molecule run; real deployments must
+        # supply passwords from ansible-vault.
+        password: fake-molecule-password-not-a-secret
+        role_attr_flags: LOGIN
+        databases:
+          - appdb
+  roles:
+    - role: gudron.postgresql

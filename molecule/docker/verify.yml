@@ -1,0 +1,143 @@
+---
+- name: Verify
+  hosts: all
+  become: true
+  vars:
+    verify_version: >-
+      {{ inventory_hostname | regex_replace('^pg(\d+)-.*$', '\1') | int }}
+    # Must match the fake values used in converge.yml.
+    verify_admin_password: fake-molecule-password-not-a-secret
+    verify_app_password: fake-molecule-app-password-not-a-secret
+  tasks:
+    - name: Collect the systemd unit states
+      ansible.builtin.service_facts:
+
+    - name: Assert that the unit is active and enabled
+      ansible.builtin.assert:
+        that:
+          - >-
+            ansible_facts.services['postgresql.service'].state == 'running'
+          - >-
+            ansible_facts.services['postgresql.service'].status == 'enabled'
+        quiet: true
+
+    - name: Inspect the PostgreSQL container
+      ansible.builtin.command: docker inspect postgresql
+      changed_when: false
+      register: verify_container_inspect
+
+    - name: Collect container facts
+      ansible.builtin.set_fact:
+        verify_container: "{{ verify_container_inspect.stdout | from_json | first }}"
+
+    - name: Assert that the container runs the requested image
+      ansible.builtin.assert:
+        that:
+          - verify_container.State.Running
+          - >-
+            verify_container.Config.Image
+            == 'postgres:' ~ (verify_version | string)
+        quiet: true
+
+    - name: Assert that the data directory is bind-mounted
+      ansible.builtin.assert:
+        that:
+          - >-
+            verify_container.Mounts
+            | selectattr('Destination', 'equalto', '/var/lib/postgresql/data')
+            | selectattr('Source', 'equalto', '/var/lib/postgresql/data')
+            | list | length == 1
+        quiet: true
+
+    - name: Assert that the configuration directory is mounted read-only
+      ansible.builtin.assert:
+        that:
+          - >-
+            verify_container.Mounts
+            | selectattr('Destination', 'equalto', '/etc/postgresql')
+            | selectattr('RW', 'equalto', false)
+            | list | length == 1
+        quiet: true
+
+    - name: Read PG_VERSION from the host data directory
+      ansible.builtin.slurp:
+        path: /var/lib/postgresql/data/PG_VERSION
+      register: verify_pg_version_file
+
+    - name: Assert that the data directory holds the requested version
+      ansible.builtin.assert:
+        that:
+          - verify_pg_version_file.content | b64decode | trim == verify_version | string
+        quiet: true
+
+    # The retry loop guards against transient mirror/network failures.
+    - name: Install the PostgreSQL client for connectivity checks
+      ansible.builtin.apt:
+        name: postgresql-client
+        state: present
+        update_cache: true
+      register: verify_client_install
+      retries: 3
+      delay: 15
+      until: verify_client_install is succeeded
+
+    - name: Connect to PostgreSQL as the superuser through the published port
+      ansible.builtin.command: >-
+        psql -h 127.0.0.1 -p 5432 -U postgres -d postgres
+        -tAc "SELECT 1 FROM pg_database WHERE datname='appdb'"
+      environment:
+        PGPASSWORD: "{{ verify_admin_password }}"
+      changed_when: false
+      register: verify_appdb_exists
+
+    - name: Assert that the test database exists
+      ansible.builtin.assert:
+        that:
+          - verify_appdb_exists.stdout == '1'
+        fail_msg: 'Database appdb does not exist.'
+        quiet: true
+
+    - name: Connect as the test user over TCP with password authentication
+      ansible.builtin.command: >-
+        psql -h 127.0.0.1 -p 5432 -U app -d appdb -tAc 'SELECT current_user'
+      environment:
+        PGPASSWORD: "{{ verify_app_password }}"
+      changed_when: false
+      register: verify_app_connection
+
+    - name: Assert that the test user connected as itself
+      ansible.builtin.assert:
+        that:
+          - verify_app_connection.stdout == 'app'
+        fail_msg: >-
+          Connecting as the test user failed:
+          {{ verify_app_connection.stderr | default('') }}
+        quiet: true
+
+    # systemctl cat is used on purpose: it shows the unit exactly as
+    # systemd loaded it, including any drop-in overrides.
+    - name: Print the installed systemd unit
+      ansible.builtin.command: systemctl cat postgresql.service  # noqa: command-instead-of-module
+      changed_when: false
+      register: verify_unit_content
+
+    - name: Assert that the unit references the env file and has no secrets
+      ansible.builtin.assert:
+        that:
+          - "'EnvironmentFile=/opt/postgresql/docker/env/postgresql.env'
+             in verify_unit_content.stdout"
+          - verify_admin_password not in verify_unit_content.stdout
+          - verify_app_password not in verify_unit_content.stdout
+        quiet: true
+
+    - name: Stat the env file
+      ansible.builtin.stat:
+        path: /opt/postgresql/docker/env/postgresql.env
+      register: verify_env_file
+
+    - name: Assert that the env file is private
+      ansible.builtin.assert:
+        that:
+          - verify_env_file.stat.mode == '0600'
+          - verify_env_file.stat.pw_name == 'root'
+        quiet: true

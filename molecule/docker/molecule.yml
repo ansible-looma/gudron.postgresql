@@ -1,0 +1,117 @@
+---
+# Docker-in-Docker scenario: every platform is a privileged,
+# systemd-enabled container (geerlingguy images) in which Docker is
+# installed by the gudron.docker role (meta dependency of
+# gudron.postgresql_docker) and the PostgreSQL container is started by
+# the wrapper role.
+#
+# Platform names encode the PostgreSQL major version (pg<NN>-<distro>);
+# converge.yml derives postgresql_version from inventory_hostname.
+#
+# Debian 11 (bullseye) is intentionally absent: the docker method would
+# work there (the host only runs Docker), but this scenario mirrors the
+# app scenario platform matrix. PGDG dropped bullseye for the native
+# method (documented in README).
+driver:
+  name: docker
+platforms:
+  - name: pg16-debian12
+    image: geerlingguy/docker-debian12-ansible
+    pre_build_image: &pre_build true
+    privileged: &privileged true
+    cgroupns_mode: &cgroupns host
+    command: &command /lib/systemd/systemd
+    volumes: &volumes
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+    tmpfs: &tmpfs
+      - /run
+      - /tmp
+  - name: pg19-debian12
+    image: geerlingguy/docker-debian12-ansible
+    pre_build_image: *pre_build
+    privileged: *privileged
+    cgroupns_mode: *cgroupns
+    command: *command
+    volumes: *volumes
+    tmpfs: *tmpfs
+  - name: pg16-debian13
+    image: geerlingguy/docker-debian13-ansible
+    pre_build_image: *pre_build
+    privileged: *privileged
+    cgroupns_mode: *cgroupns
+    command: *command
+    volumes: *volumes
+    tmpfs: *tmpfs
+  - name: pg19-debian13
+    image: geerlingguy/docker-debian13-ansible
+    pre_build_image: *pre_build
+    privileged: *privileged
+    cgroupns_mode: *cgroupns
+    command: *command
+    volumes: *volumes
+    tmpfs: *tmpfs
+  - name: pg16-ubuntu2204
+    image: geerlingguy/docker-ubuntu2204-ansible
+    pre_build_image: *pre_build
+    privileged: *privileged
+    cgroupns_mode: *cgroupns
+    command: *command
+    volumes: *volumes
+    tmpfs: *tmpfs
+  - name: pg19-ubuntu2204
+    image: geerlingguy/docker-ubuntu2204-ansible
+    pre_build_image: *pre_build
+    privileged: *privileged
+    cgroupns_mode: *cgroupns
+    command: *command
+    volumes: *volumes
+    tmpfs: *tmpfs
+  - name: pg16-ubuntu2404
+    image: geerlingguy/docker-ubuntu2404-ansible
+    pre_build_image: *pre_build
+    privileged: *privileged
+    cgroupns_mode: *cgroupns
+    command: *command
+    volumes: *volumes
+    tmpfs: *tmpfs
+  - name: pg19-ubuntu2404
+    image: geerlingguy/docker-ubuntu2404-ansible
+    pre_build_image: *pre_build
+    privileged: *privileged
+    cgroupns_mode: *cgroupns
+    command: *command
+    volumes: *volumes
+    tmpfs: *tmpfs
+  - name: pg16-ubuntu2604
+    image: geerlingguy/docker-ubuntu2604-ansible
+    pre_build_image: *pre_build
+    privileged: *privileged
+    cgroupns_mode: *cgroupns
+    command: *command
+    volumes: *volumes
+    tmpfs: *tmpfs
+  - name: pg19-ubuntu2604
+    image: geerlingguy/docker-ubuntu2604-ansible
+    pre_build_image: *pre_build
+    privileged: *privileged
+    cgroupns_mode: *cgroupns
+    command: *command
+    volumes: *volumes
+    tmpfs: *tmpfs
+provisioner:
+  name: ansible
+  # Serializing package downloads keeps the Docker Desktop NAT table from
+  # being exhausted by parallel apt connections on hosts with flaky
+  # container networking.
+  config_options:
+    defaults:
+      forks: 3
+  env:
+    # Make this role and its sibling child roles (checked out next to
+    # it) plus the gudron.docker checkout resolvable by name without
+    # copying anything. Molecule variables are interpolated with
+    # dollar-brace syntax.
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/..:/Users/gudron/workspaces/ansible-looma/projects/virtualization/source:${HOME}/.ansible/roles:/usr/share/ansible/roles:/etc/ansible/roles"  # yamllint disable-line rule:line-length
+verifier:
+  name: ansible

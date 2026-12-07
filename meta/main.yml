@@ -1,0 +1,35 @@
+---
+galaxy_info:
+  role_name: postgresql
+  namespace: gudron
+  author: Alex V Kotelnikov
+  description: >-
+    Wrapper role that installs PostgreSQL (16-19) on Debian/Ubuntu either
+    natively from the PGDG apt repository or as a Docker container managed
+    by a systemd unit. Orchestrates the gudron.postgresql_config,
+    gudron.postgresql_app and gudron.postgresql_docker roles: validates
+    the inputs, generates the configuration, delegates to the chosen
+    installation method and manages databases and users for the container
+    method.
+  license: MIT
+  min_ansible_version: '2.15'
+  platforms:
+    - name: Debian
+      versions:
+        - bullseye
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+        - resolute
+  galaxy_tags:
+    - postgresql
+    - database
+
+# The child roles are orchestrated dynamically with include_role so the
+# method role can be selected conditionally at runtime; meta dependencies
+# would run unconditionally and cannot express that choice. The child
+# roles must simply be installed alongside this role (see README).
+dependencies: []
