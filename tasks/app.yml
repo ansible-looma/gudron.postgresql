@@ -1,15 +1,14 @@
 ---
-- name: 'App : Apply the app method passthrough variables'  # noqa: var-naming[no-jinja]
-  ansible.builtin.set_fact:
-    "{{ item.key }}": "{{ item.value }}"
-  loop: "{{ postgresql_app_passthrough | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  when:
-    - postgresql_install_method == 'app'
-    - postgresql_app_passthrough | length > 0
-
+# Every wrapper-owned input is mapped explicitly into the child role's
+# postgresql_app_* namespace: version, configuration destination,
+# databases and users. Consumers tune the child role directly via its
+# other variables (standard Ansible variable precedence applies).
 - name: 'App : Install PostgreSQL natively from the PGDG apt repository'
   ansible.builtin.include_role:
     name: gudron.postgresql_app
+  vars:
+    postgresql_app_config_dest: "{{ postgresql_config_dest }}"
+    postgresql_app_databases: "{{ postgresql_databases }}"
+    postgresql_app_users: "{{ postgresql_users }}"
+    postgresql_app_version: "{{ postgresql_version }}"
   when: postgresql_install_method == 'app'

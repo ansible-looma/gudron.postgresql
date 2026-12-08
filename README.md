@@ -183,11 +183,11 @@ control via `.gitignore`.
 
 | Variable | Default | Description |
 |---|---|---|
-| `postgresql_config_parameters` | `{}` | Map of `postgresql.conf` settings overriding the built-in version-aware defaults. For the **app** method the Debian cluster settings (`data_directory`, `hba_file`, `ident_file`) are merged in automatically — your values win on conflicts. |
+| `postgresql_config_parameters` | `{}` | Map of `postgresql.conf` settings overriding the built-in version-aware defaults. For the **app** method the wrapper injects the Debian cluster settings (`data_directory`, `hba_file`, `ident_file`) as presets below your values — your values win on conflicts. |
 | `postgresql_config_extra_parameters` | `{}` | Map of arbitrary additional `postgresql.conf` settings. |
 | `postgresql_config_hba_rules` | `[]` | Additional `pg_hba.conf` rules (see the config role README for the rule format). |
 | `postgresql_config_hba_default_rules_enabled` | `true` | Prepend the default rules (`local all all peer`, localhost `scram-sha-256`). The defaults are required by the post-logic of both methods — keep them enabled unless you replicate equivalent rules. |
-| `postgresql_config_env_file_enabled` | `false` | Generate the env file with `POSTGRES_*` variables. Ignored for the docker method: the env file is **always** generated there, because the container receives its superuser credentials through it. |
+| `postgresql_config_env_file_enabled` | `false` | Generate the env file with `POSTGRES_*` variables. Ignored for the docker method: the wrapper forces the env file generation there (`postgresql_config_env_file_required`), because the container receives its superuser credentials through it. |
 
 ### Databases and users
 
@@ -199,36 +199,54 @@ control via `.gitignore`.
 | `postgresql_admin_password` | `''` | Superuser password. Written to the env file as `POSTGRES_PASSWORD` and used by the docker post-logic. **Required (non-empty) for the docker method.** Fill from ansible-vault. |
 | `postgresql_database` | `''` | Initial database written to the env file as `POSTGRES_DB` (docker method: created by the container entrypoint on first start). When empty, `POSTGRES_DB` is omitted. |
 
-### Method-specific passthrough maps
+### Explicit variable mapping to the child roles
 
-The child roles have method-specific variables that have no shared
-equivalent. Instead of duplicating their defaults, the wrapper exposes
-one passthrough map per child role. Before a child role is included,
-the wrapper materializes the entries of the matching map as variables
-(dynamic `set_fact` keys), so anything not overridden keeps the child
-role's own default:
+The wrapper passes every wrapper-owned input explicitly into the
+child role's own namespace on each `include_role` call:
 
-| Variable | Default | Passed to |
+| Include | Wrapper variable | Child input |
 |---|---|---|
-| `postgresql_config_passthrough` | `{}` | `gudron.postgresql_config` — e.g. `postgresql_config_env_file_name`, `postgresql_config_env_extra`, `postgresql_config_dest_owner`, `postgresql_config_file_mode`. |
-| `postgresql_app_passthrough` | `{}` | `gudron.postgresql_app` — e.g. `postgresql_app_repo_url`, `postgresql_app_repo_key_url`, `postgresql_app_extra_packages`. |
-| `postgresql_docker_passthrough` | `{}` | `gudron.postgresql_docker` — e.g. `postgresql_docker_dir`, `postgresql_docker_data_dir`, `postgresql_docker_image`, `postgresql_docker_image_tag`, `postgresql_docker_host_port`, `postgresql_docker_service_name`, `postgresql_docker_restart_policy`, `postgresql_docker_wait_for_ready`. |
+| `gudron.postgresql_config` | `postgresql_version` | `postgresql_config_version` |
+| | `postgresql_install_method` | `postgresql_config_env_file_required` (`true` for the docker method — the container receives its superuser credentials through the env file) |
+| | Debian cluster settings (app method) | `postgresql_config_preset_parameters` (merged below `postgresql_config_parameters`, so your values win on conflicts) |
+| `gudron.postgresql_app` | `postgresql_version` | `postgresql_app_version` |
+| | `postgresql_config_dest` | `postgresql_app_config_dest` |
+| | `postgresql_databases` | `postgresql_app_databases` |
+| | `postgresql_users` | `postgresql_app_users` |
+| `gudron.postgresql_docker` | `postgresql_version` | `postgresql_docker_version` |
+| | `postgresql_config_dest` | `postgresql_docker_config_dest` |
 
-Note on value types: passthrough entries are materialized with dynamic
-`set_fact` keys, which stringifies dynamically passed integer values
-(booleans and maps are preserved as-is). This is harmless for the
-currently supported child-role variables, but keep it in mind when
-overriding a setting that requires a strict (non-string) type.
+All remaining child-role inputs are set directly from play/group vars
+(standard Ansible variable precedence applies) and are validated by
+the child roles themselves. In particular the config-role inputs —
+`postgresql_config_parameters`, `postgresql_config_extra_parameters`,
+`postgresql_config_hba_rules`,
+`postgresql_config_hba_default_rules_enabled`,
+`postgresql_config_env_file_enabled` and the like — are validated by
+`gudron.postgresql_config`; the wrapper neither re-declares nor
+re-validates them.
+
+Method-specific variables worth knowing (see the child role READMEs
+for the full list):
+
+- `gudron.postgresql_config` — e.g. `postgresql_config_env_file_name`,
+  `postgresql_config_env_extra`, `postgresql_config_dest_owner`,
+  `postgresql_config_file_mode`;
+- `gudron.postgresql_app` — e.g. `postgresql_app_repo_url`,
+  `postgresql_app_repo_key_url`, `postgresql_app_extra_packages`;
+- `gudron.postgresql_docker` — e.g. `postgresql_docker_dir`,
+  `postgresql_docker_data_dir`, `postgresql_docker_image`,
+  `postgresql_docker_image_tag`, `postgresql_docker_host_port`,
+  `postgresql_docker_service_name`, `postgresql_docker_restart_policy`,
+  `postgresql_docker_wait_for_ready`.
 
 Two notes when overriding file names:
 
 - the docker method expects the config role's
   `postgresql_config_env_file_name` and the docker role's
-  `postgresql_docker_env_file_name` to match — override both via the
-  passthrough maps;
+  `postgresql_docker_env_file_name` to match — override both;
 - the docker post-logic connects through the published host port; it
-  honors `postgresql_docker_host_port` from
-  `postgresql_docker_passthrough` (or a top-level variable) and
+  honors `postgresql_docker_host_port` (or a top-level variable) and
   defaults to `5432`.
 
 ## Secrets
@@ -302,10 +320,9 @@ PostgreSQL in Docker under systemd:
         role_attr_flags: LOGIN
         databases:
           - appdb
-    postgresql_docker_passthrough:
-      postgresql_docker_image_tag: '17-alpine'
-      postgresql_docker_container_uid: 70
-      postgresql_docker_container_gid: 70
+    postgresql_docker_image_tag: '17-alpine'
+    postgresql_docker_container_uid: 70
+    postgresql_docker_container_gid: 70
   roles:
     - role: gudron.postgresql
 ```

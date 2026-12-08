@@ -24,28 +24,16 @@
   ansible.builtin.assert:
     that:
       - postgresql_config_dest is string and postgresql_config_dest | length > 0
-      - postgresql_config_parameters is mapping
-      - postgresql_config_extra_parameters is mapping
-      - postgresql_config_env_file_enabled is boolean
-      - postgresql_config_hba_default_rules_enabled is boolean
-      - >-
-        postgresql_config_hba_rules is sequence
-        and postgresql_config_hba_rules is not string
       - postgresql_databases is sequence and postgresql_databases is not string
       - postgresql_users is sequence and postgresql_users is not string
       - postgresql_admin_user is string and postgresql_admin_user | length > 0
       - postgresql_admin_password is string
-      - postgresql_app_passthrough is mapping
-      - postgresql_config_passthrough is mapping
-      - postgresql_docker_passthrough is mapping
     fail_msg: >-
       Invalid variable types. postgresql_config_dest must be a non-empty
-      string, postgresql_config_parameters / postgresql_config_extra_parameters
-      / the passthrough maps must be maps, postgresql_config_hba_rules /
-      postgresql_databases / postgresql_users must be lists,
-      postgresql_config_env_file_enabled /
-      postgresql_config_hba_default_rules_enabled must be booleans and
+      string, postgresql_databases / postgresql_users must be lists and
       postgresql_admin_user / postgresql_admin_password must be strings.
+      The postgresql_config_* inputs are validated by the config role
+      itself.
     quiet: true
 
 - name: 'Preflight : Assert that database definitions are valid'

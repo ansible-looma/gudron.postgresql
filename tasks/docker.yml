@@ -1,17 +1,14 @@
 ---
-- name: 'Docker : Apply the docker method passthrough variables'  # noqa: var-naming[no-jinja]
-  ansible.builtin.set_fact:
-    "{{ item.key }}": "{{ item.value }}"
-  loop: "{{ postgresql_docker_passthrough | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  when:
-    - postgresql_install_method == 'docker'
-    - postgresql_docker_passthrough | length > 0
-
+# Every wrapper-owned input is mapped explicitly into the child role's
+# postgresql_docker_* namespace: version and configuration destination.
+# Consumers tune the child role directly via its other variables
+# (standard Ansible variable precedence applies).
 - name: 'Docker : Run PostgreSQL in a Docker container managed by systemd'
   ansible.builtin.include_role:
     name: gudron.postgresql_docker
+  vars:
+    postgresql_docker_config_dest: "{{ postgresql_config_dest }}"
+    postgresql_docker_version: "{{ postgresql_version }}"
   when: postgresql_install_method == 'docker'
 
 # The app method role creates databases and users itself through the

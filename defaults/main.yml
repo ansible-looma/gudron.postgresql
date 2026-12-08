@@ -11,44 +11,12 @@ postgresql_admin_password: ''
 # the wrapper's docker-method post-logic for database/user management.
 postgresql_admin_user: postgres
 
-# Passthrough map merged into the variables passed to the
-# gudron.postgresql_app role (native installation method). Use it for
-# method-specific variables of that role, e.g.:
-#   postgresql_app_repo_url, postgresql_app_repo_key_url,
-#   postgresql_app_extra_packages.
-# Anything not overridden keeps the child role's own defaults.
-postgresql_app_passthrough: {}
-
-# Directory the configuration role writes the generated files to and
-# the installation-method roles read them from.
+# Wrapper coordination point: the directory the config role writes the
+# generated files to and the installation-method roles read them from.
+# The wrapper maps it explicitly into the app and docker method roles'
+# config_dest inputs (postgresql_app_config_dest,
+# postgresql_docker_config_dest).
 postgresql_config_dest: /opt/postgresql/config
-
-# Whether the config role generates the env file with POSTGRES_*
-# variables. The docker installation method needs the env file, so it
-# is generated regardless of this switch when the method is 'docker'.
-postgresql_config_env_file_enabled: false
-
-# Arbitrary additional postgresql.conf settings appended on top of
-# everything else. Passed through to the config role.
-postgresql_config_extra_parameters: {}
-
-# When true, the built-in default pg_hba.conf rules (local peer auth,
-# localhost scram-sha-256) are prepended to postgresql_config_hba_rules.
-postgresql_config_hba_default_rules_enabled: true
-
-# Additional pg_hba.conf rules. Passed through to the config role.
-postgresql_config_hba_rules: []
-
-# Map of postgresql.conf settings overriding the built-in version-aware
-# defaults of the config role. Passed through verbatim.
-postgresql_config_parameters: {}
-
-# Passthrough map merged into the variables passed to the
-# gudron.postgresql_config role, e.g.:
-#   postgresql_config_env_file_name, postgresql_config_env_extra,
-#   postgresql_config_dest_owner, postgresql_config_file_mode.
-# Anything not overridden keeps the child role's own defaults.
-postgresql_config_passthrough: {}
 
 # Initial database written to the env file as POSTGRES_DB (docker
 # method: created by the container entrypoint on first start). When
@@ -59,15 +27,6 @@ postgresql_database: ''
 # created by the app role through the local unix socket; for the docker
 # method they are created by this role's post-logic over TCP localhost.
 postgresql_databases: []
-
-# Passthrough map merged into the variables passed to the
-# gudron.postgresql_docker role (container installation method), e.g.:
-#   postgresql_docker_dir, postgresql_docker_data_dir,
-#   postgresql_docker_image, postgresql_docker_image_tag,
-#   postgresql_docker_host_port, postgresql_docker_service_name,
-#   postgresql_docker_restart_policy, postgresql_docker_wait_for_ready.
-# Anything not overridden keeps the child role's own defaults.
-postgresql_docker_passthrough: {}
 
 # Installation method: 'app' (native packages from the PGDG apt
 # repository) or 'docker' (PostgreSQL container managed by a systemd
