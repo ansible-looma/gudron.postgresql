@@ -1,0 +1,30 @@
+---
+# The config role runs for both methods before the method role: the
+# generated postgresql.conf / pg_hba.conf (and the env file for the
+# docker method) are the inputs of the method roles. All shared
+# variables flow to the child roles under their own names; only the
+# resolved values (Debian cluster settings merged into
+# postgresql_config_parameters for the app method, env file forced on
+# for the docker method) are materialized as facts before the include.
+# The passthrough maps are materialized as facts as well, so arbitrary
+# child-role variables can be overridden without duplicating their
+# defaults here.
+# The dynamic fact key is intentional: the passthrough map keys are the
+# child-role variable names. noqa: the var-naming rule forbids jinja in
+# fact names, which is exactly what materializes the map entries.
+- name: 'Config : Apply the config role passthrough variables'  # noqa: var-naming[no-jinja]
+  ansible.builtin.set_fact:
+    "{{ item.key }}": "{{ item.value }}"
+  loop: "{{ postgresql_config_passthrough | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: postgresql_config_passthrough | length > 0
+
+- name: 'Config : Resolve the effective config role variables'
+  ansible.builtin.set_fact:
+    postgresql_config_env_file_enabled: "{{ postgresql__env_file_enabled }}"
+    postgresql_config_parameters: "{{ postgresql__config_parameters }}"
+
+- name: 'Config : Generate PostgreSQL configuration files'
+  ansible.builtin.include_role:
+    name: gudron.postgresql_config

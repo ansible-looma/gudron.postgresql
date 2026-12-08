@@ -1,0 +1,106 @@
+---
+- name: 'Docker : Apply the docker method passthrough variables'  # noqa: var-naming[no-jinja]
+  ansible.builtin.set_fact:
+    "{{ item.key }}": "{{ item.value }}"
+  loop: "{{ postgresql_docker_passthrough | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - postgresql_install_method == 'docker'
+    - postgresql_docker_passthrough | length > 0
+
+- name: 'Docker : Run PostgreSQL in a Docker container managed by systemd'
+  ansible.builtin.include_role:
+    name: gudron.postgresql_docker
+  when: postgresql_install_method == 'docker'
+
+# The app method role creates databases and users itself through the
+# local unix socket; the docker method role does not, so the wrapper
+# does it here over TCP localhost (the default pg_hba.conf rules allow
+# localhost scram-sha-256 authentication).
+- name: 'Docker : Create databases and users in the containerized PostgreSQL'
+  when: postgresql_install_method == 'docker'
+  block:
+    # The community.postgresql modules require psycopg2 on the target
+    # host. The app method installs it with the server packages; on the
+    # docker method host it is installed here as a prerequisite of the
+    # post-logic.
+    - name: 'Docker : Install the PostgreSQL python driver'
+      ansible.builtin.apt:
+        name: python3-psycopg2
+        state: present
+        update_cache: true
+      become: true
+
+    # Guards readiness even when the docker method role's own
+    # postgresql_docker_wait_for_ready wait is disabled.
+    - name: 'Docker : Wait for the published PostgreSQL port'
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ postgresql__docker_host_port }}"
+        timeout: 180
+
+    - name: 'Docker : Wait until the containerized server accepts connections'
+      community.postgresql.postgresql_ping:
+        login_db: postgres
+        login_host: 127.0.0.1
+        login_password: "{{ postgresql_admin_password }}"
+        login_port: "{{ postgresql__docker_host_port }}"
+        login_user: "{{ postgresql_admin_user }}"
+      register: postgresql__docker_ping
+      retries: 30
+      delay: 2
+      until: postgresql__docker_ping.is_available
+      no_log: true
+
+    - name: 'Docker : Create PostgreSQL users'
+      community.postgresql.postgresql_user:
+        login_host: 127.0.0.1
+        login_password: "{{ postgresql_admin_password }}"
+        login_port: "{{ postgresql__docker_host_port }}"
+        login_user: "{{ postgresql_admin_user }}"
+        name: "{{ item.name }}"
+        password: "{{ item.password }}"
+        role_attr_flags: "{{ item.role_attr_flags | default(omit) }}"
+        state: present
+      loop: "{{ postgresql_users }}"
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
+
+    - name: 'Docker : Create PostgreSQL databases'
+      community.postgresql.postgresql_db:
+        encoding: "{{ item.encoding | default(omit) }}"
+        lc_collate: "{{ item.lc_collate | default(omit) }}"
+        lc_ctype: "{{ item.lc_ctype | default(omit) }}"
+        login_host: 127.0.0.1
+        login_password: "{{ postgresql_admin_password }}"
+        login_port: "{{ postgresql__docker_host_port }}"
+        login_user: "{{ postgresql_admin_user }}"
+        name: "{{ item.name | default(item) }}"
+        owner: "{{ item.owner | default(omit) }}"
+        state: present
+      loop: "{{ postgresql_databases }}"
+      loop_control:
+        label: "{{ item.name | default(item) }}"
+      no_log: true
+
+    - name: 'Docker : Grant users privileges on their databases'
+      community.postgresql.postgresql_privs:
+        login_db: postgres
+        login_host: 127.0.0.1
+        login_password: "{{ postgresql_admin_password }}"
+        login_port: "{{ postgresql__docker_host_port }}"
+        login_user: "{{ postgresql_admin_user }}"
+        objs: "{{ item.1 }}"
+        privs: "{{ item.0.privs | default('ALL') }}"
+        roles: "{{ item.0.name }}"
+        state: present
+        type: database
+      loop: >-
+        {{ postgresql_users
+           | selectattr('databases', 'defined')
+           | subelements('databases') }}
+      loop_control:
+        label: "{{ item.0.name }} -> {{ item.1 }}"
+      no_log: true

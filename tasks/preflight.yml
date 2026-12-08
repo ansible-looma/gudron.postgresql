@@ -1,0 +1,96 @@
+---
+- name: 'Preflight : Assert that the installation method is supported'
+  ansible.builtin.assert:
+    that:
+      - postgresql_install_method is string
+      - postgresql_install_method in postgresql__supported_install_methods
+    fail_msg: >-
+      Unsupported postgresql_install_method '{{ postgresql_install_method }}'.
+      Supported methods:
+      {{ postgresql__supported_install_methods | join(', ') }}.
+    quiet: true
+
+- name: 'Preflight : Assert that the PostgreSQL major version is supported'
+  ansible.builtin.assert:
+    that:
+      - postgresql_version | int in postgresql__supported_versions
+    fail_msg: >-
+      Unsupported postgresql_version '{{ postgresql_version }}'.
+      Supported major versions:
+      {{ postgresql__supported_versions | map('string') | join(', ') }}.
+    quiet: true
+
+- name: 'Preflight : Assert that variable types are correct'
+  ansible.builtin.assert:
+    that:
+      - postgresql_config_dest is string and postgresql_config_dest | length > 0
+      - postgresql_config_parameters is mapping
+      - postgresql_config_extra_parameters is mapping
+      - postgresql_config_env_file_enabled is boolean
+      - postgresql_config_hba_default_rules_enabled is boolean
+      - >-
+        postgresql_config_hba_rules is sequence
+        and postgresql_config_hba_rules is not string
+      - postgresql_databases is sequence and postgresql_databases is not string
+      - postgresql_users is sequence and postgresql_users is not string
+      - postgresql_admin_user is string and postgresql_admin_user | length > 0
+      - postgresql_admin_password is string
+      - postgresql_app_passthrough is mapping
+      - postgresql_config_passthrough is mapping
+      - postgresql_docker_passthrough is mapping
+    fail_msg: >-
+      Invalid variable types. postgresql_config_dest must be a non-empty
+      string, postgresql_config_parameters / postgresql_config_extra_parameters
+      / the passthrough maps must be maps, postgresql_config_hba_rules /
+      postgresql_databases / postgresql_users must be lists,
+      postgresql_config_env_file_enabled /
+      postgresql_config_hba_default_rules_enabled must be booleans and
+      postgresql_admin_user / postgresql_admin_password must be strings.
+    quiet: true
+
+- name: 'Preflight : Assert that database definitions are valid'
+  ansible.builtin.assert:
+    that:
+      - item is string or item is mapping
+      - item is string or item.name is defined
+    fail_msg: >-
+      Invalid database definition: each entry of postgresql_databases must
+      be either a database name or a map with at least the 'name' key.
+    quiet: true
+  loop: "{{ postgresql_databases }}"
+  loop_control:
+    label: "{{ item.name | default(item) }}"
+
+- name: 'Preflight : Assert that user definitions are valid'
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.name is defined and item.name is string and item.name | length > 0
+      - >-
+        item.password is defined and item.password is string
+        and item.password | length > 0
+      - item.databases is not defined or item.databases is sequence
+    fail_msg: >-
+      Invalid user definition (user
+      '{{ item.name | default('<unnamed>') }}'): each entry of
+      postgresql_users must be a map with a non-empty 'name' and a non-empty
+      string 'password'. Supply passwords from ansible-vault, never in plain
+      text.
+    quiet: true
+  loop: "{{ postgresql_users }}"
+  loop_control:
+    label: "{{ item.name | default('<unnamed>') }}"
+  no_log: true
+
+- name: 'Preflight : Assert that the docker method prerequisites are met'
+  ansible.builtin.assert:
+    that:
+      - postgresql_admin_password | length > 0
+    fail_msg: >-
+      postgresql_install_method 'docker' requires a non-empty
+      postgresql_admin_password: the container receives the superuser
+      credentials through the generated env file, and the wrapper's
+      post-logic connects over TCP with them. Supply the password from
+      ansible-vault.
+    quiet: true
+  when: postgresql_install_method == 'docker'

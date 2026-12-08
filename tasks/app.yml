@@ -1,0 +1,15 @@
+---
+- name: 'App : Apply the app method passthrough variables'  # noqa: var-naming[no-jinja]
+  ansible.builtin.set_fact:
+    "{{ item.key }}": "{{ item.value }}"
+  loop: "{{ postgresql_app_passthrough | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - postgresql_install_method == 'app'
+    - postgresql_app_passthrough | length > 0
+
+- name: 'App : Install PostgreSQL natively from the PGDG apt repository'
+  ansible.builtin.include_role:
+    name: gudron.postgresql_app
+  when: postgresql_install_method == 'app'
