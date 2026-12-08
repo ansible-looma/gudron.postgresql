@@ -2,6 +2,10 @@
 # Follows the ecosystem-wide yamllint policy (same as gudron.docker).
 extends: default
 
+ignore: |
+  collections/
+  roles/
+
 rules:
   braces:
     min-spaces-inside: 0

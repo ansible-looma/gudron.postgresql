@@ -1,0 +1,25 @@
+---
+roles:
+  - name: gudron.postgresql_config
+    scm: git
+    src: 'https://github.com/ansible-looma/gudron.postgresql_config.git'
+    version: 'fa12e7afd8f38a8815c3bcc018dc307313a86d96'
+
+  - name: gudron.postgresql_app
+    scm: git
+    src: 'https://github.com/ansible-looma/gudron.postgresql_app.git'
+    version: '40ef99b7d8e88d5beb69fe0c4fb658dc0147f743'
+
+  - name: gudron.postgresql_docker
+    scm: git
+    src: 'https://github.com/ansible-looma/gudron.postgresql_docker.git'
+    version: '9bc9d93d3880e0114a21da5e21fa53bfe2c76ad9'
+
+  - name: gudron.docker
+    scm: git
+    src: 'https://github.com/gudron/gudron.docker.git'
+    version: 'e1d01dc5ab53e584549ac8d65e32f7118a3d7320'
+
+collections:
+  - name: community.postgresql
+    version: '5.1.4'

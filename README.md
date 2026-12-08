@@ -99,6 +99,76 @@ Flow:
   **docker** method works on Debian 11 as well, because the container
   image — not the host packages — provides PostgreSQL.
 
+### Installing dependencies
+
+The wrapper role requires the three child roles (plus `gudron.docker`,
+the meta dependency of `gudron.postgresql_docker`) and the
+`community.postgresql` collection installed **alongside** this role —
+they are not vendored inside the role and are not installed
+automatically when the role is installed.
+
+The role repository ships a `requirements.yml` file (in the root of
+the repository) declaring the exact dependency versions this role is
+developed and tested against: the `community.postgresql` collection
+is pinned to a galaxy release, while all roles are pinned to exact git
+commit hashes (they have no galaxy releases). The following fragment
+can be added to the consumer playbook `requirements.yml` file as is:
+
+```yaml
+roles:
+  - name: gudron.postgresql_config
+    scm: git
+    src: 'https://github.com/ansible-looma/gudron.postgresql_config.git'
+    version: 'fa12e7afd8f38a8815c3bcc018dc307313a86d96'
+
+  - name: gudron.postgresql_app
+    scm: git
+    src: 'https://github.com/ansible-looma/gudron.postgresql_app.git'
+    version: '40ef99b7d8e88d5beb69fe0c4fb658dc0147f743'
+
+  - name: gudron.postgresql_docker
+    scm: git
+    src: 'https://github.com/ansible-looma/gudron.postgresql_docker.git'
+    version: '9bc9d93d3880e0114a21da5e21fa53bfe2c76ad9'
+
+  - name: gudron.docker
+    scm: git
+    src: 'https://github.com/gudron/gudron.docker.git'
+    version: 'e1d01dc5ab53e584549ac8d65e32f7118a3d7320'
+
+collections:
+  - name: community.postgresql
+    version: '5.1.4'
+```
+
+Install them at the playbook level before the role is used:
+
+```bash
+ansible-galaxy role install -p roles -r requirements.yml
+ansible-galaxy collection install -p collections -r requirements.yml
+```
+
+#### Installing dependencies via Makefile
+
+The role repository ships a `Makefile` that automates installation of
+the dependencies declared in `requirements.yml`:
+
+  * `make update_roles` - removes the local `roles/` content and
+    installs the roles declared in `requirements.yml` into `roles/`
+    (if no `roles:` section is declared, the target is a no-op);
+  * `make clean_roles` - removes the local `roles/` content without
+    installing anything;
+  * `make update_collections` - removes the local `collections/`
+    content and installs the collections declared in
+    `requirements.yml` into `collections/` (if no `collections:`
+    section is declared, the target is a no-op);
+  * `make clean_collections` - removes the local `collections/`
+    content without installing anything;
+  * `make update` - runs both update targets.
+
+The `roles/` and `collections/` directories are excluded from version
+control via `.gitignore`.
+
 ## Role variables
 
 ### Core
